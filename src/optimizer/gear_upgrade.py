@@ -63,9 +63,14 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 try:
-    from ..pob.attribution import LiveMeasurer, main_skill_info
+    from ..pob.attribution import BuildLoadTimeout, LiveMeasurer, main_skill_info, restore_build
 except ImportError:  # pragma: no cover - direct execution fallback
-    from src.pob.attribution import LiveMeasurer, main_skill_info  # type: ignore
+    from src.pob.attribution import (  # type: ignore
+        BuildLoadTimeout,
+        LiveMeasurer,
+        main_skill_info,
+        restore_build,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -815,6 +820,13 @@ class _Runner:
             raise
         except Exception as e:  # noqa: BLE001 - one bad item must not end the search
             self.errors_in_row += 1
+            logger.warning(
+                "Gear measurement failed (%d/%d consecutive): %s: %s",
+                self.errors_in_row,
+                MAX_CONSECUTIVE_ERRORS,
+                type(e).__name__,
+                e,
+            )
             if self.errors_in_row >= MAX_CONSECUTIVE_ERRORS:
                 raise MeasureFailure(
                     f"{self.errors_in_row} measurements failed in a row; last: {e}"
@@ -1515,14 +1527,12 @@ def find_gear_upgrade(
                 **detail,
             }
         )
+    except BuildLoadTimeout:
+        report["_timed_out"] = True
+        raise
     finally:
-        if restore and original_xml:
-            try:
-                client.load_build(xml=original_xml, name=original_name or "Restored build")
-                report["restored"] = True
-            except Exception as e:  # noqa: BLE001 - report, do not mask the result
-                report["restored"] = False
-                report["restore_error"] = str(e)
+        if restore:
+            restore_build(client, original_xml, original_name, report, skip=report.get("_timed_out", False))
     report["loads"] = m.loads
     report["seconds"] = round(time.monotonic() - started, 1)
     return report

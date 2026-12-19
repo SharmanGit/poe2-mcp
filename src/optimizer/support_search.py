@@ -366,13 +366,10 @@ def find_best_supports(
             "evaluations": scorer.evals,
         }
     finally:
-        if restore and original_xml:
-            try:
-                client.load_build(xml=original_xml, name=original_name or "Restored build")
-                report["restored"] = True
-            except Exception as e:  # noqa: BLE001 - report, do not mask the result
-                report["restored"] = False
-                report["restore_error"] = str(e)
+        if restore:
+            from src.pob.attribution import restore_build
+
+            restore_build(client, original_xml, original_name, report)
     report["loads"] = m.loads
     report["seconds"] = round(time.monotonic() - started, 1)
     return report

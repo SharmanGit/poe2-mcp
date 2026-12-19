@@ -1516,6 +1516,15 @@ function MCPCommands.get_stat_breakdown(params)
     return { stat = params.stat, found = true, lines = lines }
 end
 
+-- Request graceful shutdown (headless PoB only)
+function MCPCommands.shutdown()
+    if not os.getenv("POB_HEADLESS_DIR") then
+        return nil, "shutdown is only supported in headless mode"
+    end
+    _G.MCP_SHUTDOWN_REQUESTED = true
+    return { shutting_down = true }
+end
+
 ConPrintf("[MCPBridge] Commands module loaded (%d commands)", (function()
     local count = 0
     for _ in pairs(MCPCommands) do count = count + 1 end

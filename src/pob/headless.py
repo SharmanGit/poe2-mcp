@@ -530,6 +530,13 @@ def stop_headless(port: int, timeout: float = 5.0) -> bool:
     if proc is None:
         return False
     if proc.poll() is None:
+        # Ask the Lua loop to exit cleanly first; fall back to terminate/kill.
+        try:
+            PoBClient(port=port, timeout=1.0)._send_command("shutdown")
+            proc.wait(timeout=2.0)
+        except Exception:  # noqa: BLE001 - fall back to terminate/kill
+            pass
+    if proc.poll() is None:
         proc.terminate()
         try:
             proc.wait(timeout=timeout)

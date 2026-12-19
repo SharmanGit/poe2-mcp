@@ -834,6 +834,33 @@ def _loss_pct(base: Optional[float], value: Optional[float]) -> Optional[float]:
     return round((base - value) / base * 100.0, 2)
 
 
+def restore_build(
+    client: Any,
+    original_xml: Optional[str],
+    original_name: Optional[str],
+    report: Dict[str, Any],
+    *,
+    skip: bool = False,
+) -> None:
+    """Safely reload the original build into PoB without masking prior errors.
+
+    If ``skip`` is True (e.g. after a BuildLoadTimeout on a wedged bridge), we
+    record ``restored=False`` immediately instead of adding another hang.
+    """
+    if not original_xml:
+        return
+    if skip:
+        report["restored"] = False
+        report["restore_error"] = "skipped after bridge timeout"
+        return
+    try:
+        client.load_build(xml=original_xml, name=original_name or "Restored build")
+        report["restored"] = True
+    except Exception as e:  # noqa: BLE001 - report, do not mask the result
+        report["restored"] = False
+        report["restore_error"] = str(e)
+
+
 def run_attribution(
     client: Any,
     xml_text: Optional[str] = None,
@@ -937,13 +964,8 @@ def run_attribution(
         neutral = next((r for r in rows if r["kind"] == "config" and "values" in r), None)
         report["neutral_config_dps"] = neutral["values"].get("CombinedDPS") if neutral else None
     finally:
-        if restore and original_xml:
-            try:
-                client.load_build(xml=original_xml, name=original_name or "Restored build")
-                report["restored"] = True
-            except Exception as e:  # noqa: BLE001 - report, do not mask the result
-                report["restored"] = False
-                report["restore_error"] = str(e)
+        if restore:
+            restore_build(client, original_xml, original_name, report)
     report["loads"] = m.loads
     report["seconds"] = round(time.monotonic() - started, 1)
     return report

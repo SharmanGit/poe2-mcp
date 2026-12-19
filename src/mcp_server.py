@@ -946,6 +946,11 @@ class PoE2BuildOptimizerMCP:
                                 "type": "integer",
                                 "description": "Bridge port (default: auto-detect GUI bridge on 49085-49088; pass a headless PoB's port such as 49100)",
                             },
+                            "load_timeout": {
+                                "type": "number",
+                                "default": 45.0,
+                                "description": "Max seconds to wait for each PoB build reload (5-300, default 45)",
+                            },
                         },
                         "required": [],
                     },
@@ -972,6 +977,11 @@ class PoE2BuildOptimizerMCP:
                             "port": {
                                 "type": "integer",
                                 "description": "Bridge port (default: auto-detect GUI bridge on 49085-49088; pass a headless PoB's port such as 49100)",
+                            },
+                            "load_timeout": {
+                                "type": "number",
+                                "default": 45.0,
+                                "description": "Max seconds to wait for each PoB build reload (5-300, default 45)",
                             },
                         },
                         "required": [],
@@ -1036,6 +1046,11 @@ class PoE2BuildOptimizerMCP:
                             "port": {
                                 "type": "integer",
                                 "description": "Bridge port (default: auto-detect GUI bridge on 49085-49088; pass a headless PoB's port such as 49100)",
+                            },
+                            "load_timeout": {
+                                "type": "number",
+                                "default": 45.0,
+                                "description": "Max seconds to wait for each PoB build reload (5-300, default 45)",
                             },
                         },
                         "required": [],
@@ -2913,8 +2928,12 @@ class PoE2BuildOptimizerMCP:
             if xml_text and not xml_text.lstrip().startswith("<"):
                 xml_text = attribution.decode_pob_code(xml_text)
 
+            load_timeout = max(5.0, min(float(args.get("load_timeout", 45.0)), 300.0))
             client = await asyncio.to_thread(
-                self._resolve_pob_client, args, 30.0, auto_start_headless=bool(xml_text)
+                self._resolve_pob_client,
+                args,
+                max(30.0, load_timeout),
+                auto_start_headless=bool(xml_text),
             )
             if not client.is_connected():
                 return [
@@ -2933,6 +2952,7 @@ class PoE2BuildOptimizerMCP:
                 include_notables=bool(args.get("include_notables", False)),
                 max_variants=max_variants,
                 restore=bool(args.get("restore", True)),
+                load_timeout=load_timeout,
             )
             return [types.TextContent(type="text", text=attribution.format_report(report))]
         except ValueError as e:

@@ -97,8 +97,13 @@ end
 io.stderr:write("[headless] PoB initialised; bridge port ", tostring(MCPConfig and MCPConfig.PORT), "\n")
 io.stderr:flush()
 
-while true do
+while not _G.MCP_SHUTDOWN_REQUESTED do
 	local ok, err = pcall(runCallback, "OnFrame")
 	if not ok then io.stderr:write("[headless] OnFrame error: ", tostring(err), "\n") end
 	socket.sleep(0.01)
 end
+if MCPBridge and MCPBridge.stop then
+	pcall(MCPBridge.stop)
+end
+io.stderr:write("[headless] shutdown complete\n")
+io.stderr:flush()
