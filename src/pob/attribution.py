@@ -755,9 +755,13 @@ class LiveMeasurer:
         self.client.load_build(xml=xml_text, name=name)
         self.loads += 1
         deadline = time.monotonic() + self.load_timeout
+        retried = False
         while time.monotonic() < deadline:
             if (self.client.ping() or {}).get("build_name") == name:
                 return
+            if not retried and time.monotonic() > deadline - (self.load_timeout * 0.5):
+                retried = True
+                self.client.load_build(xml=xml_text, name=name)
             time.sleep(self.poll)
         raise BuildLoadTimeout(
             f"Path of Building did not finish loading within {self.load_timeout:.0f}s"
