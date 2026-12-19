@@ -36,7 +36,17 @@
 
 ---
 
-## Установка из исходников (рекомендуется)
+## Установка (в один клик на Windows)
+
+```powershell
+git clone https://github.com/SharmanGit/poe2-mcp.git
+cd poe2-mcp
+.\setup.ps1
+```
+
+Скрипт сам найдёт установленный **Path of Building (PoE2)**, создаст `.venv`, установит пакет (`pip install -e .`) и выведет готовый JSON для `mcp_config.json`.
+
+### Установка вручную
 
 ```powershell
 git clone https://github.com/SharmanGit/poe2-mcp.git
@@ -103,7 +113,7 @@ $env:PYTHONUTF8="1"
 - **Расчёты и диагностика:** `pob_status`, `pob_get_calcs`, `pob_get_passive_tree`, `pob_attribute_damage`
 - **Проверки и дерево:** `validate_build_constraints`, `reconcile_defensive_stats`, `analyze_passive_tree`, `inspect_passive_node`
 - **Камни и навыки:** `inspect_spell_gem`, `inspect_support_gem`, `validate_support_combination`, `pob_find_best_supports`
-- **Экипировка:** `pob_find_gear_upgrade` (режимы `unique`, `rare_ceiling`, `reroll_keep_specials`, `jewel_ceiling`, `runes`, `corruption`)
+- **Экипировка и намазки:** `pob_find_gear_upgrade` (режимы `unique`, `rare_ceiling`, `reroll_keep_specials`, `jewel_ceiling`, `runes`, `corruption`), `pob_find_best_anoint` (топ намазок на амулет по DPS и EHP)
 
 ---
 

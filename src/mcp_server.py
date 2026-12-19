@@ -547,6 +547,8 @@ class PoE2BuildOptimizerMCP:
                 return await self._handle_pob_find_gear_upgrade(arguments)
             elif name == "pob_find_best_supports":
                 return await self._handle_pob_find_best_supports(arguments)
+            elif name == "pob_find_best_anoint":
+                return await self._handle_pob_find_best_anoint(arguments)
             elif name == "health_check":
                 return await self._handle_health_check(arguments)
             elif name == "clear_cache":
@@ -1149,6 +1151,50 @@ class PoE2BuildOptimizerMCP:
                             "port": {
                                 "type": "integer",
                                 "description": "Bridge port (default: auto-detect the GUI bridge on 49085-49088; pass a headless PoB's port to use that)",
+                            },
+                            "load_timeout": {
+                                "type": "number",
+                                "default": 45.0,
+                                "description": "Max seconds to wait for each PoB build reload (5-300, default 45)",
+                            },
+                        },
+                        "required": [],
+                    },
+                ),
+                types.Tool(
+                    name="pob_find_best_anoint",
+                    description=(
+                        "Measure candidate amulet anoints (Allocates <Notable>) on the live or "
+                        "headless Path of Building bridge using the single-RPC load_and_measure "
+                        "fast path when available. Ranks unallocated non-ascendancy notables by "
+                        "CombinedDPS gain and TotalEHP gain, then restores the original build."
+                    ),
+                    inputSchema={
+                        "type": "object",
+                        "properties": {
+                            "names": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "Optional list of exact notable names to test",
+                            },
+                            "keywords": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "Optional keywords to filter notables (e.g. ['poison', 'evasion', 'spirit'])",
+                            },
+                            "limit": {
+                                "type": "integer",
+                                "default": 40,
+                                "description": "Maximum number of notables to test (1-200)",
+                            },
+                            "top_n": {
+                                "type": "integer",
+                                "default": 10,
+                                "description": "Rows to show in Top DPS and Top EHP tables (1-30)",
+                            },
+                            "port": {
+                                "type": "integer",
+                                "description": "Bridge port (default: auto-detect GUI/headless)",
                             },
                             "load_timeout": {
                                 "type": "number",
@@ -3014,6 +3060,52 @@ class PoE2BuildOptimizerMCP:
                 types.TextContent(
                     type="text",
                     text=f"Error searching gear upgrades (is PoB running? Try pob_status): {e}",
+                )
+            ]
+
+    async def _handle_pob_find_best_anoint(self, args: dict) -> List[types.TextContent]:
+        """Rank amulet anoints on the live/headless PoB bridge."""
+        try:
+            try:
+                from .optimizer import anoint_search
+            except ImportError:
+                from src.optimizer import anoint_search
+
+            limit = max(1, min(int(args.get("limit", 40)), 200))
+            top_n = max(1, min(int(args.get("top_n", 10)), 30))
+            load_timeout = max(5.0, min(float(args.get("load_timeout", 45.0)), 300.0))
+            client = await asyncio.to_thread(
+                self._resolve_pob_client, args, max(60.0, load_timeout)
+            )
+            if not client.is_connected():
+                return [
+                    types.TextContent(
+                        type="text",
+                        text="Path of Building is not reachable. Start PoB with the MCP Bridge "
+                        "addon (see pob_status) or launch headless PoB on port 49100.",
+                    )
+                ]
+            report = await asyncio.to_thread(
+                lambda: anoint_search.find_best_anoint(
+                    client,
+                    names=args.get("names"),
+                    keywords=args.get("keywords"),
+                    limit=limit,
+                    top_n=top_n,
+                    load_timeout=load_timeout,
+                )
+            )
+            return [
+                types.TextContent(type="text", text=anoint_search.format_anoint_report(report))
+            ]
+        except (ValueError, RuntimeError) as e:
+            return [types.TextContent(type="text", text=f"Anoint search failed: {e}")]
+        except Exception as e:
+            logger.error(f"pob_find_best_anoint error: {e}", exc_info=True)
+            return [
+                types.TextContent(
+                    type="text",
+                    text=f"Error searching anoints (is PoB running? Try pob_status): {e}",
                 )
             ]
 
