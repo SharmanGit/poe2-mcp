@@ -753,7 +753,9 @@ class SkillMeasurer:
         self.group: Optional[int] = None
         self.skill: Optional[str] = None
         self._skill_index: Optional[int] = None
-        self._fast_ok: bool = hasattr(client, "load_and_measure")
+        # Disabled by default: synchronous LoadDB()+BuildOutput() can leak/lag state
+        # from the previous build in PoB. Keep full load_build path for accuracy.
+        self._fast_ok: bool = False
 
     @property
     def loads(self) -> int:

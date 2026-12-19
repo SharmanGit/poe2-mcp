@@ -131,7 +131,7 @@ def with_anoint(item_text: str, notable_name: str) -> str:
         if ln.strip().startswith("Implicits:"):
             insert_at = i + 1
             break
-    lines.insert(insert_at, f"{{crafted}}Allocates {notable_name}")
+    lines.insert(insert_at, f"{{enchant}}Allocates {notable_name}")
     # Update Implicits count header if present
     for i, ln in enumerate(lines):
         if ln.strip().startswith("Implicits:"):
