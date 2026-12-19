@@ -1,5 +1,7 @@
 # Path of Exile 2 Build Optimizer MCP
 
+> **Русская документация:** см. [README.ru.md](README.ru.md).
+
 [![PyPI version](https://badge.fury.io/py/poe2-mcp.svg)](https://pypi.org/project/poe2-mcp/)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)

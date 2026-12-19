@@ -1,6 +1,7 @@
 include LICENSE
 include NOTICE
 include README.md
+include README.ru.md
 include CHANGELOG.md
 include CONTRIBUTING.md
 include config.yaml
@@ -9,6 +10,7 @@ include requirements.txt
 include launch.py
 
 recursive-include data *.json
+recursive-include pob_addon *.lua *.md *.txt
 recursive-include src *.py
 recursive-include tests *.py
 

@@ -88,7 +88,11 @@ class PoBClient:
         # linger so a recalc the command schedules completes (frames run for at
         # most timeout + linger after the last call). The pump is per port so
         # it drives the PoB instance this client talks to. No-op off Windows.
-        frame_pump.keepalive(self.timeout + frame_pump.LINGER_S, port=self.port)
+        # Frame pump keeps a background GUI PoB window ticking; skip it for
+        # headless bridges (ports outside the GUI 49085-49088 range) that pump
+        # OnFrame in their own loop and have no window.
+        if self.port in self.BRIDGE_PORTS:
+            frame_pump.keepalive(self.timeout + frame_pump.LINGER_S, port=self.port)
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
                 sock.settimeout(self.timeout)
@@ -98,15 +102,16 @@ class PoBClient:
                 request_bytes = (json.dumps(request) + "\n").encode("utf-8")
                 sock.sendall(request_bytes)
 
-                # Receive response
-                response_bytes = b""
+                # Receive response (list + join avoids O(N^2) concatenation on big payloads)
+                chunks = []
                 while True:
                     chunk = sock.recv(4096)
                     if not chunk:
                         break
-                    response_bytes += chunk
-                    if b"\n" in response_bytes:
+                    chunks.append(chunk)
+                    if b"\n" in chunk:
                         break
+                response_bytes = b"".join(chunks)
 
                 if not response_bytes:
                     raise PoBConnectionError("Empty response from PoB")

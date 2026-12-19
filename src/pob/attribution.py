@@ -38,6 +38,7 @@ import base64
 import logging
 import re
 import time
+import uuid
 import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass, field
@@ -751,20 +752,36 @@ class LiveMeasurer:
     def load(self, xml_text: str) -> None:
         """Load XML and block until PoB reports the new build (loads are queued to a frame)."""
         self._counter += 1
-        name = f"mcp-attribution-{int(time.time())}-{self._counter}"
+        name = f"mcp-attribution-{int(time.time())}-{uuid.uuid4().hex[:8]}-{self._counter}"
         self.client.load_build(xml=xml_text, name=name)
         self.loads += 1
         deadline = time.monotonic() + self.load_timeout
         retried = False
+        last_err: Optional[Exception] = None
         while time.monotonic() < deadline:
-            if (self.client.ping() or {}).get("build_name") == name:
-                return
+            try:
+                if (self.client.ping() or {}).get("build_name") == name:
+                    return
+                last_err = None
+            except Exception as exc:
+                last_err = exc
             if not retried and time.monotonic() > deadline - (self.load_timeout * 0.5):
                 retried = True
-                self.client.load_build(xml=xml_text, name=name)
+                logger.warning(
+                    "LiveMeasurer.load retrying load_build for %s after %.1fs (last_err=%s)",
+                    name,
+                    self.load_timeout * 0.5,
+                    last_err,
+                )
+                try:
+                    self.client.load_build(xml=xml_text, name=name)
+                    self.loads += 1
+                except Exception as exc:
+                    last_err = exc
             time.sleep(self.poll)
+        detail = f" (last error: {last_err})" if last_err else ""
         raise BuildLoadTimeout(
-            f"Path of Building did not finish loading within {self.load_timeout:.0f}s"
+            f"Path of Building did not finish loading within {self.load_timeout:.0f}s{detail}"
         )
 
     def measure(self, xml_text: str) -> Dict[str, Optional[float]]:

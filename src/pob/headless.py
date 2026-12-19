@@ -336,6 +336,7 @@ def build_env(port: int, copy_dir: Path, runtime_dir: Path, base: Optional[dict]
     """Environment HeadlessBridge.lua and the copy's config.lua read."""
     env = dict(os.environ if base is None else base)
     env["POB_BRIDGE_PORT"] = str(port)
+    env["POB_BRIDGE_NO_FALLBACK"] = "1"
     env["POB_HEADLESS_DIR"] = copy_dir.as_posix()
     env["POB_HEADLESS_USER"] = (copy_dir / "user").as_posix()
     env["POB_ZLIB"] = (runtime_dir / "zlib1.dll").as_posix()

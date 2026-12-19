@@ -37,8 +37,8 @@ function MCPBridge.start()
 
     -- Try to bind to the configured port
     local server, err = socket.bind(config.HOST, config.PORT)
-    if not server then
-        -- Try alternate ports if main port is busy
+    if not server and os.getenv("POB_BRIDGE_NO_FALLBACK") ~= "1" then
+        -- Try alternate ports if main port is busy (disabled in headless mode)
         for offset = 1, 3 do
             server, err = socket.bind(config.HOST, config.PORT + offset)
             if server then
@@ -78,6 +78,27 @@ function MCPBridge.stop()
     ConPrintf("[MCPBridge] Server stopped")
 end
 
+-- Send all bytes, handling partial writes on large responses.
+local function sendAll(client, data)
+    local total = #data
+    local sent = 0
+    while sent < total do
+        local n, err, last = client:send(data, sent + 1)
+        if n then
+            sent = n
+        elseif err == "timeout" then
+            if last and last > sent then
+                sent = last
+            else
+                return false, err
+            end
+        else
+            return false, err
+        end
+    end
+    return true
+end
+
 -- Send JSON-RPC response. Encode is wrapped in pcall so a non-serialisable
 -- result becomes a clean JSON-RPC error instead of a silently-closed/empty
 -- socket (which the client otherwise reports as a misleading connection error).
@@ -94,7 +115,10 @@ local function sendResponse(client, id, result)
             error = { code = -32603, message = "Result not serialisable: " .. tostring(response) }
         }) or '{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"serialization failed"}}'
     end
-    client:send(response .. "\n")
+    local sentOk, sendErr = sendAll(client, response .. "\n")
+    if not sentOk then
+        ConPrintf("[MCPBridge] Send error: %s", tostring(sendErr))
+    end
 end
 
 -- Send JSON-RPC error (also pcall-guarded for safety).
@@ -107,7 +131,10 @@ local function sendError(client, id, code, message)
     if not ok or type(response) ~= "string" then
         response = '{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"error encode failed"}}'
     end
-    client:send(response .. "\n")
+    local sentOk, sendErr = sendAll(client, response .. "\n")
+    if not sentOk then
+        ConPrintf("[MCPBridge] Send error: %s", tostring(sendErr))
+    end
 end
 
 -- Handle incoming client connection
@@ -165,9 +192,12 @@ function MCPBridge.poll()
         return
     end
 
-    -- Accept new connection (non-blocking)
-    local client, err = MCPBridge.server:accept()
-    if client then
+    -- Accept up to 8 queued connections per frame so concurrent callers are not starved
+    for _ = 1, 8 do
+        local client = MCPBridge.server:accept()
+        if not client then
+            break
+        end
         local ok, handleErr = pcall(handleClient, client)
         if not ok then
             ConPrintf("[MCPBridge] Handler error: %s", tostring(handleErr))

@@ -879,8 +879,18 @@ Measure = Callable[[List[Dict]], Dict[str, float]]  # affix list -> PoB outputs
 
 
 def _item_measure(run: _Runner, build: Callable[[List[Dict]], str]) -> Measure:
-    """Affixes -> outputs of the runner's slot holding ``build(affixes)``."""
-    return lambda affixes: run.item(build(affixes))[0]
+    """Affixes -> outputs of the runner's slot holding ``build(affixes)``, memoized by item text."""
+    cache: Dict[str, Dict[str, float]] = {}
+
+    def _measure(affixes: List[Dict]) -> Dict[str, float]:
+        text = build(affixes)
+        if text in cache:
+            return cache[text]
+        out = run.item(text)[0]
+        cache[text] = out
+        return out
+
+    return _measure
 
 
 def _screen(measure: Measure, pool: List[Dict]) -> List[Tuple]:
@@ -1075,8 +1085,18 @@ def search_jewels(
         def build(affixes: List[Dict], base: str = jewel_base) -> str:
             return rare_item_text(base, [], [], affixes, title="Jewel Ceiling")
 
+        cache: Dict[str, Dict[str, float]] = {}
+        evals = 0
+
         def measure(affixes: List[Dict], iid: str = item_id, b: Any = build) -> Dict[str, float]:
-            return run.xml(with_item_id(run.src, iid, b(affixes)))[0]
+            nonlocal evals
+            text = b(affixes)
+            if text in cache:
+                return cache[text]
+            evals += 1
+            out = run.xml(with_item_id(run.src, iid, text))[0]
+            cache[text] = out
+            return out
 
         before = current
         screen = _screen(measure, pool)
@@ -1084,7 +1104,7 @@ def search_jewels(
         chosen, steps = _greedy(measure, cands, JEWEL_PREFIXES, JEWEL_SUFFIXES, base_out)
         new_text = build(chosen)
         out = measure(chosen)
-        tried += len(pool)
+        tried += evals
         upgraded = _beats(out, base_out, current)
         if upgraded:
             run.src = with_item_id(run.src, item_id, new_text)

@@ -103,7 +103,14 @@ include = ["src*"]
 # stat descriptions, ascendancies, keywords). The data release zip only adds
 # the files listed in CANONICAL_FILES, so without this a pip install has none
 # of it (#210).
-src = ["../data/*.json", "../data/game/**/*.json", "../config.yaml"]
+src = [
+    "../data/*.json",
+    "../data/game/**/*.json",
+    "../pob_addon/**/*.lua",
+    "../pob_addon/**/*.md",
+    "../pob_addon/**/*.txt",
+    "../config.yaml",
+]
 
 [tool.black]
 line-length = 100

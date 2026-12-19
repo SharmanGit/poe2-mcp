@@ -30,7 +30,14 @@ function GetUserPath() return USER end
 function GetWorkDir() return HERE end
 function MakeDir(path) os.execute('mkdir "' .. path:gsub("/", "\\") .. '" 2>nul') return true end
 function GetVirtualScreenSize() return 1920, 1080 end
-function ConPrintf(fmt, ...) io.stderr:write(string.format(fmt, ...), "\n") end
+local VERBOSE = os.getenv("POB_HEADLESS_VERBOSE") == "1"
+function ConPrintf(fmt, ...)
+	local msg = string.format(fmt, ...)
+	if not VERBOSE and msg:match("^minionTypes:") then
+		return
+	end
+	io.stderr:write(msg, "\n")
+end
 
 -- zlib via FFI on the install's zlib1.dll (PoB build codes are base64 of
 -- zlib-deflated XML)
