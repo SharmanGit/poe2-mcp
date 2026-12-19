@@ -151,6 +151,7 @@ def find_best_anoint(
     top_n: int = 10,
     restore: bool = True,
     load_timeout: float = 45.0,
+    time_budget_s: Optional[float] = 150.0,
     measurer: Optional[SkillMeasurer] = None,
     tree_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
@@ -193,7 +194,18 @@ def find_best_anoint(
             raise GearSearchError("Build shows neither DPS nor EHP in PoB")
 
         rows: List[Dict[str, Any]] = []
+        deadline = (started + time_budget_s) if time_budget_s and time_budget_s > 0 else None
+        truncated = False
         for n in notables:
+            if deadline is not None and time.monotonic() >= deadline:
+                truncated = True
+                logger.info(
+                    "find_best_anoint hit time_budget_s=%.1fs after %d/%d notables",
+                    time_budget_s,
+                    len(rows),
+                    len(notables),
+                )
+                break
             swapped = with_item(xml_text, "Amulet", with_anoint(amulet_text, n["name"]))
             out = m.measure(swapped)
             dps = out.get("CombinedDPS") or 0
@@ -216,6 +228,8 @@ def find_best_anoint(
                 "skill": m.skill,
                 "base": {"dps": round(base_dps), "ehp": round(base_ehp)},
                 "tried": len(rows),
+                "total_candidates": len(notables),
+                "truncated": truncated,
                 "top_dps": by_dps,
                 "top_ehp": by_ehp,
             }
@@ -235,8 +249,13 @@ def find_best_anoint(
 def format_anoint_report(report: Dict[str, Any]) -> str:
     """Markdown summary of ``find_best_anoint()`` results."""
     base = report["base"]
+    trunc = (
+        f" *(stopped early at time budget: {report['tried']}/{report.get('total_candidates', report['tried'])})*"
+        if report.get("truncated")
+        else ""
+    )
     lines = [
-        f"# Amulet Anoint Search: {report.get('skill') or 'main skill'}",
+        f"# Amulet Anoint Search: {report.get('skill') or 'main skill'}{trunc}",
         "",
         f"Base: **{base['dps']:,} DPS** | **{base['ehp']:,} EHP** | "
         f"Tried: {report['tried']} | Loads: {report['loads']} | Time: {report['seconds']}s",

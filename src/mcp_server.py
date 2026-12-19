@@ -2928,8 +2928,16 @@ class PoE2BuildOptimizerMCP:
                     f"PoB socket group {calcs.get('MainSocketGroup')})"
                 )
             header += f":\nCombinedDPS meaning: {meaning['meaning']}"
+            try:
+                from .knowledge.pob_known_gaps import format_pob_gaps_markdown
+            except ImportError:
+                from src.knowledge.pob_known_gaps import format_pob_gaps_markdown
+            gaps_md = format_pob_gaps_markdown(calcs.get("ascendancy"))
             return [
-                types.TextContent(type="text", text=header + "\n" + json.dumps(calcs, indent=2))
+                types.TextContent(
+                    type="text",
+                    text=header + "\n" + json.dumps(calcs, indent=2) + (gaps_md if gaps_md else ""),
+                )
             ]
         except Exception as e:
             logger.error(f"pob_get_calcs error: {e}", exc_info=True)

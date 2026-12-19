@@ -5,7 +5,8 @@
     and prints ready-to-use MCP config for Antigravity / Claude Desktop / Cursor.
 #>
 param(
-    [string]$PoBPath = ""
+    [string]$PoBPath = "",
+    [switch]$RepairGuiBridge
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,12 +15,17 @@ Set-Location $RepoRoot
 
 Write-Host "=== poe2-mcp setup ===" -ForegroundColor Cyan
 
-# 1. Check Python
+# 1. Check Python & Git
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-    throw "Python not found in PATH. Install Python 3.9+ (3.12 recommended) and try again."
+    throw "Python not found in PATH. Install Python 3.9+ (3.12 recommended) via winget: winget install Python.Python.3.12"
 }
 $pyVer = (python --version) 2>&1
 Write-Host "[OK] Found $pyVer" -ForegroundColor Green
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    Write-Host "[OK] Found $((git --version) 2>&1)" -ForegroundColor Green
+} else {
+    Write-Warning "git not found in PATH (optional, only needed for updates)."
+}
 
 # 2. Auto-detect Path of Building (PoE2)
 if (-not $PoBPath) {
@@ -78,4 +84,23 @@ $cfgJson = $cfgObj | ConvertTo-Json -Depth 6
 
 Write-Host "`n=== MCP Config (copy to mcp_config.json / claude_desktop_config.json) ===" -ForegroundColor Cyan
 Write-Host $cfgJson
+if ($RepairGuiBridge -and $PoBPath) {
+    Write-Host "[..] Installing/repairing MCPBridge addon in GUI PoB..." -ForegroundColor Yellow
+    $addonSrc = Join-Path $RepoRoot "pob_addon\src\Addons"
+    $addonDst = Join-Path $PoBPath "Addons"
+    Copy-Item -Path $addonSrc -Destination $addonDst -Recurse -Force
+    $launch = Join-Path $PoBPath "Launch.lua"
+    $hook = "	pcall(dofile, GetScriptPath()..'/Addons/init.lua') -- MCP Bridge Addon Loader"
+    $launchText = Get-Content $launch -Raw
+    if ($launchText -notmatch "MCP Bridge Addon Loader") {
+        $backup = "$launch.mcp_backup"
+        if (-not (Test-Path $backup)) { Copy-Item $launch $backup }
+        $updated = $launchText -replace '(self:ShowErrMsg\("In ''Init'': %s", errMsg\)\r?\n\s*end)', "`$1`r`n$hook"
+        Set-Content -Path $launch -Value $updated -NoNewline
+        Write-Host "[OK] Patched Launch.lua (backup saved to Launch.lua.mcp_backup)" -ForegroundColor Green
+    } else {
+        Write-Host "[OK] Launch.lua already patched" -ForegroundColor Green
+    }
+}
+
 Write-Host "`nDone! Headless PoB auto-starts on demand (no need to keep PoB window open)." -ForegroundColor Green
