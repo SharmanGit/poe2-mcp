@@ -187,9 +187,16 @@ def find_best_anoint(
     report: Dict[str, Any] = {}
     timed_out = False
     try:
+        first_out = m.measure(xml_text)
         base_out = m.measure(xml_text)
+        first_dps = first_out.get("CombinedDPS") or 0
         base_dps = base_out.get("CombinedDPS") or 0
         base_ehp = base_out.get("TotalEHP") or 0
+        noise_floor_pct = (
+            round(abs(base_dps - first_dps) / max(base_dps, 1) * 100, 2)
+            if first_dps and base_dps
+            else 0.0
+        )
         if not base_dps and not base_ehp:
             raise GearSearchError("Build shows neither DPS nor EHP in PoB")
 
@@ -227,6 +234,7 @@ def find_best_anoint(
             {
                 "skill": m.skill,
                 "base": {"dps": round(base_dps), "ehp": round(base_ehp)},
+                "noise_floor_pct": noise_floor_pct,
                 "tried": len(rows),
                 "total_candidates": len(notables),
                 "truncated": truncated,
@@ -257,8 +265,16 @@ def format_anoint_report(report: Dict[str, Any]) -> str:
     lines = [
         f"# Amulet Anoint Search: {report.get('skill') or 'main skill'}{trunc}",
         "",
-        f"Base: **{base['dps']:,} DPS** | **{base['ehp']:,} EHP** | "
+        f"Base: **{base['dps']:,} DPS** | **{(base['ehp']):,} EHP** | "
         f"Tried: {report['tried']} | Loads: {report['loads']} | Time: {report['seconds']}s",
+    ]
+    noise = report.get("noise_floor_pct") or 0.0
+    if noise >= 1.0:
+        lines.append(
+            f"\n> **Warning:** PoB reload variance on this build is **±{noise:.1f}% DPS** "
+            "(identical XML gave different DPS on consecutive loads). Treat DPS Δ within this range as noise."
+        )
+    lines += [
         "",
         "## Top DPS",
         "| Notable | DPS | DPS Δ | EHP Δ | Stats |",
