@@ -2822,6 +2822,8 @@ class PoE2BuildOptimizerMCP:
                 return PoBClient(host=candidate.host, port=candidate.port, timeout=timeout or 30.0)
 
         # 3. Optionally auto-start headless PoB so the user never needs the GUI window open.
+        import os
+
         if auto_start_headless and os.environ.get("POB_AUTO_HEADLESS", "1") != "0":
             port = headless.start_headless(port=headless.DEFAULT_HEADLESS_PORT)
             return PoBClient(port=port, timeout=timeout or 30.0)
