@@ -919,7 +919,16 @@ class PoE2BuildOptimizerMCP:
                 types.Tool(
                     name="pob_get_passive_tree",
                     description="Pull the allocated passive tree from the build currently open in a running Path of Building: class, ascendancy, every allocated node (id, name, keystone/notable flags, stats) and total points. Requires PoB running with the bridge addon and a build loaded.",
-                    inputSchema={"type": "object", "properties": {}, "required": []},
+                    inputSchema={
+                        "type": "object",
+                        "properties": {
+                            "port": {
+                                "type": "integer",
+                                "description": "Bridge port (default: auto-detect GUI bridge on 49085-49088; pass a headless PoB's port such as 49100)",
+                            }
+                        },
+                        "required": [],
+                    },
                 ),
                 types.Tool(
                     name="pob_get_build",
@@ -932,7 +941,11 @@ class PoE2BuildOptimizerMCP:
                                 "enum": ["code", "xml"],
                                 "description": "'code' for a PoB share code, 'xml' for raw build XML",
                                 "default": "code",
-                            }
+                            },
+                            "port": {
+                                "type": "integer",
+                                "description": "Bridge port (default: auto-detect GUI bridge on 49085-49088; pass a headless PoB's port such as 49100)",
+                            },
                         },
                         "required": [],
                     },
@@ -956,6 +969,10 @@ class PoE2BuildOptimizerMCP:
                                 "description": "Display name for the loaded build",
                                 "default": "MCP Build",
                             },
+                            "port": {
+                                "type": "integer",
+                                "description": "Bridge port (default: auto-detect GUI bridge on 49085-49088; pass a headless PoB's port such as 49100)",
+                            },
                         },
                         "required": [],
                     },
@@ -963,7 +980,16 @@ class PoE2BuildOptimizerMCP:
                 types.Tool(
                     name="pob_get_calcs",
                     description="Pull computed stats (DPS, Life/ES, resistances, attributes, max hit taken) from PoB's own calculation engine for the build currently open in a running Path of Building.",
-                    inputSchema={"type": "object", "properties": {}, "required": []},
+                    inputSchema={
+                        "type": "object",
+                        "properties": {
+                            "port": {
+                                "type": "integer",
+                                "description": "Bridge port (default: auto-detect GUI bridge on 49085-49088; pass a headless PoB's port such as 49100)",
+                            }
+                        },
+                        "required": [],
+                    },
                 ),
                 types.Tool(
                     name="pob_attribute_damage",
@@ -1006,6 +1032,10 @@ class PoE2BuildOptimizerMCP:
                                 "type": "boolean",
                                 "description": "Reload the build that was open before the run (default true)",
                                 "default": True,
+                            },
+                            "port": {
+                                "type": "integer",
+                                "description": "Bridge port (default: auto-detect GUI bridge on 49085-49088; pass a headless PoB's port such as 49100)",
                             },
                         },
                         "required": [],
@@ -1063,6 +1093,11 @@ class PoE2BuildOptimizerMCP:
                                 "type": "integer",
                                 "description": "Bridge port (default: auto-detect the GUI bridge on 49085-49088; pass a headless PoB's port to use that)",
                             },
+                            "load_timeout": {
+                                "type": "number",
+                                "default": 45.0,
+                                "description": "Max seconds to wait for each PoB build reload (5-300, default 45)",
+                            },
                         },
                         "required": [],
                     },
@@ -1099,6 +1134,11 @@ class PoE2BuildOptimizerMCP:
                             "port": {
                                 "type": "integer",
                                 "description": "Bridge port (default: auto-detect the GUI bridge on 49085-49088; pass a headless PoB's port to use that)",
+                            },
+                            "load_timeout": {
+                                "type": "number",
+                                "default": 45.0,
+                                "description": "Max seconds to wait for each PoB build reload (5-300, default 45)",
                             },
                         },
                         "required": [],
@@ -2694,10 +2734,23 @@ class PoE2BuildOptimizerMCP:
             logger.error(f"pob_install_addon error: {e}", exc_info=True)
             return [types.TextContent(type="text", text=f"Error: {str(e)}")]
 
+    def _resolve_pob_client(self, args: dict, timeout: Optional[float] = None):
+        try:
+            from .pob.client import PoBClient
+        except ImportError:
+            from src.pob.client import PoBClient
+
+        if args.get("port") is not None:
+            return PoBClient(port=int(args["port"]), timeout=timeout or 30.0)
+        found = self._get_pob_client()
+        if timeout is not None:
+            return PoBClient(host=found.host, port=found.port, timeout=timeout)
+        return found
+
     async def _handle_pob_get_passive_tree(self, args: dict) -> List[types.TextContent]:
         """Pull allocated passive tree from a running PoB."""
         try:
-            client = self._get_pob_client()
+            client = self._resolve_pob_client(args)
             tree = await asyncio.to_thread(client.get_passive_tree)
             nodes = tree.get("nodes", [])
             header = (
@@ -2720,7 +2773,7 @@ class PoE2BuildOptimizerMCP:
         """Pull the current build from a running PoB as code or xml."""
         try:
             fmt = args.get("format", "code")
-            client = self._get_pob_client()
+            client = self._resolve_pob_client(args)
             result = await asyncio.to_thread(client.get_build, fmt)
             if fmt == "code":
                 return [
@@ -2756,7 +2809,7 @@ class PoE2BuildOptimizerMCP:
                         type="text", text="Provide a PoB 'code' (share code) or 'xml' to load."
                     )
                 ]
-            client = self._get_pob_client()
+            client = self._resolve_pob_client(args)
             result = await asyncio.to_thread(client.load_build, xml, code, name)
             return [
                 types.TextContent(
@@ -2776,7 +2829,7 @@ class PoE2BuildOptimizerMCP:
     async def _handle_pob_get_calcs(self, args: dict) -> List[types.TextContent]:
         """Pull computed stats from PoB's calc engine."""
         try:
-            client = self._get_pob_client()
+            client = self._resolve_pob_client(args)
             calcs = await asyncio.to_thread(client.get_calcs)
             try:
                 from .pob.attribution import describe_dps
@@ -2836,7 +2889,10 @@ class PoE2BuildOptimizerMCP:
             if xml_text and not xml_text.lstrip().startswith("<"):
                 xml_text = attribution.decode_pob_code(xml_text)
 
-            found = self._get_pob_client()
+            if args.get("port") is not None:
+                found = PoBClient(port=int(args["port"]), timeout=2.0)
+            else:
+                found = self._get_pob_client()
             if not found.is_connected():
                 return [
                     types.TextContent(
@@ -2900,9 +2956,15 @@ class PoE2BuildOptimizerMCP:
                     )
                 ]
             # Loads and big get_build replies need a longer timeout than discovery.
-            client = PoBClient(host=found.host, port=found.port, timeout=60.0)
+            load_timeout = max(5.0, min(float(args.get("load_timeout", 45.0)), 300.0))
+            client = PoBClient(host=found.host, port=found.port, timeout=max(60.0, load_timeout))
             report = await asyncio.to_thread(
-                gear_upgrade.find_gear_upgrade, client, slot, mode, top_n
+                gear_upgrade.find_gear_upgrade,
+                client,
+                slot,
+                mode,
+                top_n,
+                load_timeout=load_timeout,
             )
             return [types.TextContent(type="text", text=gear_upgrade.format_gear_report(report))]
         except (ValueError, RuntimeError) as e:
@@ -2946,10 +3008,14 @@ class PoE2BuildOptimizerMCP:
                         "addon (see pob_status) and try again.",
                     )
                 ]
-            client = PoBClient(host=found.host, port=found.port, timeout=60.0)
+            load_timeout = max(5.0, min(float(args.get("load_timeout", 45.0)), 300.0))
+            client = PoBClient(host=found.host, port=found.port, timeout=max(60.0, load_timeout))
             report = await asyncio.to_thread(
                 lambda: support_search.find_best_supports(
-                    client, pool_size=pool_size, max_supports=max_supports
+                    client,
+                    pool_size=pool_size,
+                    max_supports=max_supports,
+                    load_timeout=load_timeout,
                 )
             )
             return [
