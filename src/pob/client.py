@@ -654,6 +654,28 @@ class PoBClient:
         params = {"keys": keys} if keys else {}
         return self._send_command("get_output", params)
 
+    def load_and_measure(
+        self,
+        xml: str,
+        keys: Optional[list] = None,
+        *,
+        name: str = "MCP Measure",
+        group_index: Optional[int] = None,
+        skill_index: Optional[int] = None,
+        part: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Load build XML, optionally select skill/part, and return outputs in one RPC."""
+        params: Dict[str, Any] = {"xml": xml, "name": name}
+        if keys:
+            params["keys"] = keys
+        if group_index is not None:
+            params["group_index"] = group_index
+        if skill_index is not None:
+            params["skill_index"] = skill_index
+        if part is not None:
+            params["part"] = part
+        return self._send_command("load_and_measure", params)
+
     def get_full_dps(self) -> Dict[str, Any]:
         """PoB Full DPS (sum of all damaging skills incl. triggered DoTs)."""
         return self._send_command("get_full_dps")

@@ -326,6 +326,42 @@ function MCPCommands.load_build_direct(params)
     }
 end
 
+-- Fast single-RPC load + optional skill selection + single BuildOutput() for sweeps.
+function MCPCommands.load_and_measure(params)
+    local activeBuild = getActiveBuild()
+    if not activeBuild then
+        return nil, "No build loaded - use load_build() first or open a build in PoB"
+    end
+    local xmlText = params.xml
+    if not xmlText then
+        return nil, "Missing 'xml' parameter"
+    end
+    local loadResult = activeBuild:LoadDB(xmlText, params.name or "MCP Measure")
+    if loadResult == false then
+        return nil, "Failed to load build XML"
+    end
+    if params.group_index and activeBuild.skillsTab and activeBuild.skillsTab.socketGroupList then
+        local group = activeBuild.skillsTab.socketGroupList[params.group_index]
+        if group then
+            activeBuild.mainSocketGroup = params.group_index
+            if params.skill_index then group.mainActiveSkill = params.skill_index end
+            if params.part and group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1] then
+                local inst = group.displaySkillList[group.mainActiveSkill or 1].activeEffect.srcInstance
+                if inst then inst.skillPart = params.part end
+            end
+        end
+    end
+    if activeBuild.calcsTab and activeBuild.calcsTab.BuildOutput then
+        activeBuild.calcsTab:BuildOutput()
+    end
+    activeBuild.buildFlag = false
+    local out = activeBuild.calcsTab.mainOutput or {}
+    local result = {}
+    local keys = params.keys or { "TotalDPS", "CombinedDPS", "FullDPS", "TotalEHP" }
+    for _, k in ipairs(keys) do result[k] = out[k] end
+    return result
+end
+
 -- Force full calculation refresh
 function MCPCommands.recalculate(params)
     local activeBuild = getActiveBuild()

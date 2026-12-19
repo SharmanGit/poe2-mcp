@@ -752,6 +752,8 @@ class SkillMeasurer:
         self.loader = LiveMeasurer(client, load_timeout=load_timeout)
         self.group: Optional[int] = None
         self.skill: Optional[str] = None
+        self._skill_index: Optional[int] = None
+        self._fast_ok: bool = hasattr(client, "load_and_measure")
 
     @property
     def loads(self) -> int:
@@ -770,6 +772,24 @@ class SkillMeasurer:
 
     def measure(self, xml_text: str) -> Dict[str, float]:
         """Outputs of the main skill; {} when PoB no longer shows that skill."""
+        # Fast path: single-RPC load + skill select + single BuildOutput() once group/skill are known.
+        if self._fast_ok and self.group is not None and self._skill_index is not None:
+            try:
+                out = self.client.load_and_measure(
+                    xml_text,
+                    OUTPUT_KEYS,
+                    group_index=self.group,
+                    skill_index=self._skill_index,
+                )
+                self.loader.loads += 1
+                if isinstance(out, dict):
+                    return {q: (out.get(q) or 0) for q in OUTPUT_KEYS}
+            except Exception as exc:  # noqa: BLE001 - fall back to multi-RPC flow on older bridges
+                if "Method not found" in str(exc):
+                    self._fast_ok = False
+                else:
+                    logger.debug("load_and_measure fallback (%s): %s", type(exc).__name__, exc)
+
         self.loader.load(xml_text)
         if self.skill is None:
             info = main_skill_info(self.client)
@@ -790,6 +810,7 @@ class SkillMeasurer:
             if k is None:
                 continue
             self.group = grp
+            self._skill_index = k
             self.client.set_displayed_skill(grp, k)
             out = self.client.get_output(OUTPUT_KEYS) or {}
             return {q: (out.get(q) or 0) for q in OUTPUT_KEYS}
