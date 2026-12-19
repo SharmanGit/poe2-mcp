@@ -2734,15 +2734,37 @@ class PoE2BuildOptimizerMCP:
             logger.error(f"pob_install_addon error: {e}", exc_info=True)
             return [types.TextContent(type="text", text=f"Error: {str(e)}")]
 
-    def _resolve_pob_client(self, args: dict, timeout: Optional[float] = None):
+    def _resolve_pob_client(
+        self, args: dict, timeout: Optional[float] = None, auto_start_headless: bool = False
+    ):
         try:
+            from .pob import headless
             from .pob.client import PoBClient
         except ImportError:
+            from src.pob import headless
             from src.pob.client import PoBClient
 
         if args.get("port") is not None:
             return PoBClient(port=int(args["port"]), timeout=timeout or 30.0)
+
+        # 1. Prefer an already-running GUI bridge (49085-49088).
         found = self._get_pob_client()
+        if found.is_connected():
+            if timeout is not None:
+                return PoBClient(host=found.host, port=found.port, timeout=timeout)
+            return found
+
+        # 2. Reuse an already-running headless bridge (49100 or running_headless()).
+        for port in list(headless.running_headless()) + [headless.DEFAULT_HEADLESS_PORT]:
+            candidate = PoBClient(port=port, timeout=1.5)
+            if candidate.is_connected():
+                return PoBClient(host=candidate.host, port=candidate.port, timeout=timeout or 30.0)
+
+        # 3. Optionally auto-start headless PoB so the user never needs the GUI window open.
+        if auto_start_headless and os.environ.get("POB_AUTO_HEADLESS", "1") != "0":
+            port = headless.start_headless(port=headless.DEFAULT_HEADLESS_PORT)
+            return PoBClient(port=port, timeout=timeout or 30.0)
+
         if timeout is not None:
             return PoBClient(host=found.host, port=found.port, timeout=timeout)
         return found
@@ -2809,7 +2831,9 @@ class PoE2BuildOptimizerMCP:
                         type="text", text="Provide a PoB 'code' (share code) or 'xml' to load."
                     )
                 ]
-            client = self._resolve_pob_client(args)
+            client = await asyncio.to_thread(
+                self._resolve_pob_client, args, auto_start_headless=True
+            )
             result = await asyncio.to_thread(client.load_build, xml, code, name)
             return [
                 types.TextContent(
@@ -2889,20 +2913,17 @@ class PoE2BuildOptimizerMCP:
             if xml_text and not xml_text.lstrip().startswith("<"):
                 xml_text = attribution.decode_pob_code(xml_text)
 
-            if args.get("port") is not None:
-                found = PoBClient(port=int(args["port"]), timeout=2.0)
-            else:
-                found = self._get_pob_client()
-            if not found.is_connected():
+            client = await asyncio.to_thread(
+                self._resolve_pob_client, args, 30.0, auto_start_headless=bool(xml_text)
+            )
+            if not client.is_connected():
                 return [
                     types.TextContent(
                         type="text",
                         text="Path of Building is not reachable. Start PoB with the MCP Bridge "
-                        "addon (see pob_status) and try again.",
+                        "addon (see pob_status) or pass a build code/xml to auto-start headless.",
                     )
                 ]
-            # Loads and big get_build replies need a longer timeout than discovery.
-            client = PoBClient(host=found.host, port=found.port, timeout=30.0)
             max_variants = max(1, min(int(args.get("max_variants", 80)), 200))
             report = await asyncio.to_thread(
                 attribution.run_attribution,
@@ -2943,11 +2964,11 @@ class PoE2BuildOptimizerMCP:
             slot = args.get("slot") or ""
             mode = args.get("mode") or "unique"
             top_n = max(1, min(int(args.get("top_n", 10)), 100))
-            if args.get("port") is not None:
-                found = PoBClient(port=int(args["port"]), timeout=2.0)
-            else:
-                found = self._get_pob_client()
-            if not found.is_connected():
+            load_timeout = max(5.0, min(float(args.get("load_timeout", 45.0)), 300.0))
+            client = await asyncio.to_thread(
+                self._resolve_pob_client, args, max(60.0, load_timeout)
+            )
+            if not client.is_connected():
                 return [
                     types.TextContent(
                         type="text",
@@ -2955,9 +2976,6 @@ class PoE2BuildOptimizerMCP:
                         "addon (see pob_status) and try again.",
                     )
                 ]
-            # Loads and big get_build replies need a longer timeout than discovery.
-            load_timeout = max(5.0, min(float(args.get("load_timeout", 45.0)), 300.0))
-            client = PoBClient(host=found.host, port=found.port, timeout=max(60.0, load_timeout))
             report = await asyncio.to_thread(
                 gear_upgrade.find_gear_upgrade,
                 client,
@@ -2996,11 +3014,11 @@ class PoE2BuildOptimizerMCP:
 
             pool_size = max(5, min(int(args.get("pool_size", 20)), 40))
             max_supports = max(1, min(int(args.get("max_supports", 5)), 5))
-            if args.get("port") is not None:
-                found = PoBClient(port=int(args["port"]), timeout=2.0)
-            else:
-                found = self._get_pob_client()
-            if not found.is_connected():
+            load_timeout = max(5.0, min(float(args.get("load_timeout", 45.0)), 300.0))
+            client = await asyncio.to_thread(
+                self._resolve_pob_client, args, max(60.0, load_timeout)
+            )
+            if not client.is_connected():
                 return [
                     types.TextContent(
                         type="text",
@@ -3008,8 +3026,6 @@ class PoE2BuildOptimizerMCP:
                         "addon (see pob_status) and try again.",
                     )
                 ]
-            load_timeout = max(5.0, min(float(args.get("load_timeout", 45.0)), 300.0))
-            client = PoBClient(host=found.host, port=found.port, timeout=max(60.0, load_timeout))
             report = await asyncio.to_thread(
                 lambda: support_search.find_best_supports(
                     client,

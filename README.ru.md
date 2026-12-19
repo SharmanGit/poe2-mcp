@@ -11,7 +11,7 @@
 ## Что улучшено в этом форке
 
 ### 1. Интеграция с PoB и `headless`-режимом
-- **Параметр `port` во всех `pob_*` инструментах:** `pob_get_passive_tree`, `pob_get_build`, `pob_load_build`, `pob_get_calcs`, `pob_attribute_damage`, `pob_find_gear_upgrade`, `pob_find_best_supports` — можно напрямую обращаться к `headless` PoB (например, `port: 49100`) без автопоиска GUI на `49085–49088`.
+- **Автозапуск `headless` PoB по требованию (`src/mcp_server.py`):** при вызове `pob_load_build` или `pob_attribute_damage` (с кодом/XML), если оконный PoB не запущен, MCP-сервер сам поднимает фоновый `headless` PoB на порту `49100` (отключается через `POB_AUTO_HEADLESS=0`). Все `pob_*` инструменты также автоматически подхватывают уже работающий `headless` на `49100`.
 - **Настраиваемый `load_timeout` (`5–300` с):** добавлен в `pob_find_gear_upgrade` и `pob_find_best_supports`; сокет-таймаут клиента автоматически подстраивается (`max(60, load_timeout)`).
 - **Устойчивый `LiveMeasurer.load()` (`src/pob/attribution.py`):**
   - уникальные имена билдов (`uuid4`) исключают коллизии при параллельных/быстрых запусках;
